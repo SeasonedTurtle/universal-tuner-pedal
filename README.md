@@ -1,32 +1,48 @@
 # universal-tuner-pedal
 
-Keep the guitar in E standard and play in any lower standard or drop tuning.
+Keep the guitar in E standard and play in any lower standard or drop tuning, from an ordinary
+guitar jack. Proof of concept as a DAW plugin, ahead of a hardware pedal.
 
-**Try it:** download `web/pedal.html`, open it in Chrome, press *Play a demo riff*, or plug in
-through an audio interface and press *Play my guitar*.
+## Install the plugin
 
-## What works with which pickup
+Download from `downloads/` and unzip.
 
-| Going into the pedal | Standard tunings | Drop tunings |
-| --- | --- | --- |
-| Normal guitar jack | Low E, single notes and power chords are clean. Wide chords (one-finger bars, open chords) are rougher the lower you go. | Not possible cleanly. Plays the standard tuning with the same low note instead. |
-| Low E split from the other five strings | As above, with a cleaner low E | Yes. Full open chords are still rough in the lower tunings. |
-| Six separate strings (hex pickup) | Yes, all chords | Yes, all chords |
+| | Copy `UniversalTuner.vst3` (the whole folder) to |
+| --- | --- |
+| Windows | `C:\Program Files\Common Files\VST3\` |
+| Linux | `~/.vst3/` |
 
-A normal jack mixes the strings, and a drop tuning moves only one of them. Many harmonics of
-the low E sit almost on top of the other strings' harmonics. In our test, even a separator
-that was told the exact notes isolated the low string by only about 1 to 10 dB.
+**Ableton Live** (10.1 or newer): Settings > Plug-Ins, turn on *Use VST3 System Folders*, rescan.
+**Ardour** (free, open source, Windows and Linux): Window > Plugin Manager, scan VST3.
+A CLAP version is included for DAWs that prefer it.
 
-## Why the low E is not muddy
+1. In the DAW's audio settings choose the Focusrite (on Windows, its ASIO driver), 48 kHz, buffer 64 or 128.
+2. Turn **off** direct monitoring on the Focusrite, or you will hear the unshifted guitar too.
+3. Put Universal Tuner **first** on the track, before any amp or distortion.
+4. Turn on input monitoring for the track and pick a tuning.
 
-- The input never goes below E2, so audio can be cut on whole 12 ms string cycles however low the output is.
-- Each pick attack jumps straight to the newest audio, so fast chugs are not smeared or doubled.
-- Shifting drags the pickup's treble peak down with the notes. A filter puts it back.
+No DAW handy? Open `web/pedal.html` in Chrome.
 
-Put the pedal **before** any distortion.
+## How drop tunings work from one jack
+
+A drop tuning moves only the low string, but a jack carries all strings mixed. The plugin
+works out which notes are sounding, pulls the low string's harmonics out, and shifts them two
+semitones further than the rest.
+
+Known limits:
+
+- **Low string, fret 5 and up, single notes:** the same pitches exist on the A string, so these are
+  *not* dropped. One-finger chords are recognised up to fret 10.
+- **One-finger fourths or bars on the A and D strings** look like low-string chords and get dropped.
+- **Jumping between the low string and other strings:** the first 35 ms or so of the new note can
+  sound at the old shift before it corrects.
+- **E-standard power chord shapes and full open chords** in drop tunings are rougher than one-finger chords.
+- In standard tunings, wide chords get rougher the lower you go. Single notes and power chords stay clean.
 
 ## Code
 
-- `dsp/`: the pedal itself. Plain C++ headers with no memory allocation.
-- `bench/run.py`: scores it against the same synthetic guitar really tuned down (`pip install numpy`, needs `g++`).
-- `web/`: the browser version. Edit `pedal.src.html`, then run `web/build.sh`.
+- `dsp/`: the engine. Plain C++ headers, no memory allocation.
+- `plugin/`: VST3 and CLAP wrapper, using [DPF](https://github.com/DISTRHO/DPF). Build with `plugin/build.sh`.
+- `bench/run.py`: scores the engine against the same synthetic guitar really tuned down
+  (`pip install numpy`, needs `g++`). `bench/memcheck.cpp` runs it under the memory checker.
+- `web/`: browser version. Edit `pedal.src.html`, then run `web/build.sh`.

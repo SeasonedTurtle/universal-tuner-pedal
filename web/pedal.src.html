@@ -17,8 +17,6 @@ label{display:block}input[type=range]{width:100%;accent-color:var(--hot)}#msg{mi
 <div id="note" aria-live="polite">E</div><p id="strings"></p>
 <h2>Standard tunings</h2><div class="row" id="std"></div>
 <h2>Drop tunings</h2><div class="row" id="drop"></div>
-<h2>Pickup going into your interface</h2>
-<select id="mode" aria-label="Pickup type"><option value="1">Normal guitar jack</option><option value="2">Low E on input 1, other strings on input 2</option><option value="6">Six separate strings on inputs 1 to 6</option></select>
 <h2>Play</h2><div class="row"><button id="live">Play my guitar</button><button id="demo">Play a demo riff</button><button id="file">Play a recording</button><button id="stop">Stop</button></div>
 <input type="file" id="pick" accept="audio/*" hidden>
 <div class="row" style="margin-top:8px"><button id="on" aria-pressed="true">Pedal on</button><button id="dist" aria-pressed="false">Distortion</button></div>
@@ -31,7 +29,7 @@ label{display:block}input[type=range]{width:100%;accent-color:var(--hot)}#msg{mi
 const WASM="%WASM%";
 const worklet=`registerProcessor('pedal',class extends AudioWorkletProcessor{
 constructor(o){super();const p=o.processorOptions;const m=new WebAssembly.Module(p.wasm);
-this.w=new WebAssembly.Instance(m,{env:{sinf:Math.sin,cosf:Math.cos,expf:Math.exp,powf:Math.pow}}).exports;this.on=true;this.set(p.s);this.port.onmessage=e=>this.set(e.data)}
+this.w=new WebAssembly.Instance(m,{env:{sinf:Math.sin,cosf:Math.cos,expf:Math.exp,powf:Math.pow,logf:Math.log}}).exports;this.on=true;this.set(p.s);this.port.onmessage=e=>this.set(e.data)}
 set(s){if(s.mode!==this.mode){this.mode=s.mode;this.w.start(sampleRate,s.mode)}this.w.pickup(s.pickup);this.w.tuning(s.semis,s.drop?1:0);this.on=s.on}
 process(ins,outs){const i=ins[0],o=outs[0][0],c=this.mode,n=o.length;const b=new Float32Array(this.w.memory.buffer,this.w.inPtr(),768);
 for(let k=0;k<n;k++){if(c===1){let v=0;for(const ch of i)v+=ch[k];b[k]=v}else for(let j=0;j<c;j++)b[k*c+j]=i[j]?i[j][k]:0}
@@ -43,8 +41,8 @@ const say=t=>$('msg').textContent=t;
 for(const[id,drop,list]of[['std',false,[0,-1,-2,-3,-4,-5,-6,-7]],['drop',true,[0,-1,-2,-3,-4,-5,-6]]])for(const v of list){const b=document.createElement('button');
 b.textContent=drop?'Drop '+name(38+v):name(40+v)+' standard';b.onclick=()=>{s.semis=v;s.drop=drop;show()};b.dataset.k=drop+','+v;$(id).append(b)}
 function show(){document.querySelectorAll('[data-k]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===s.drop+','+s.semis));
-const mono=s.drop&&s.mode===1;const notes=OPEN.map((m,i)=>name(m+s.semis-(s.drop&&(mono||!i)?2:0)));$('note').textContent=(s.drop&&!mono?'Drop ':'')+notes[0]+(s.drop&&!mono?'':' standard');
-$('strings').textContent='Your open strings sound as '+notes.join(' ')+(mono?'. A normal jack mixes the strings, so this plays the standard tuning with the same low note.':'');
+const notes=OPEN.map((m,i)=>name(m+s.semis-(s.drop&&!i?2:0)));$('note').textContent=s.drop?'Drop '+notes[0]:notes[0]+' standard';
+$('strings').textContent='Your open strings sound as '+notes.join(' ');
 $('on').setAttribute('aria-pressed',s.on);$('on').textContent=s.on?'Pedal on':'Pedal off';node&&node.port.postMessage(s)}
 async function boot(){if(ctx){await ctx.resume();return}const c=new AudioContext({latencyHint:'interactive'});
 await c.audioWorklet.addModule('data:text/javascript,'+encodeURIComponent(worklet));
@@ -56,11 +54,11 @@ node.connect(hp).connect(g).connect(ws).connect(lp).connect(lp2).connect(shaper)
 function halt(){run++;if(src){try{src.stop&&src.stop()}catch{}src.disconnect();src=null}if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}}
 function play(buf,t){halt();src=new AudioBufferSourceNode(ctx,{buffer:buf,loop:true});src.connect(node);src.start();say(t)}
 async function live(){halt();const me=run;try{await boot();const id=$('dev').value;
-const st=await navigator.mediaDevices.getUserMedia({audio:{deviceId:id?{exact:id}:undefined,channelCount:{ideal:Math.max(2,s.mode)},echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+const st=await navigator.mediaDevices.getUserMedia({audio:{deviceId:id?{exact:id}:undefined,channelCount:{ideal:2},echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
 if(me!==run){st.getTracks().forEach(t=>t.stop());return}
-stream=st;src=new MediaStreamAudioSourceNode(ctx,{mediaStream:st});src.connect(node);const tr=st.getAudioTracks()[0],n=tr.getSettings().channelCount||1;
+stream=st;src=new MediaStreamAudioSourceNode(ctx,{mediaStream:st});src.connect(node);const tr=st.getAudioTracks()[0];
 const d=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput'),cur=tr.getSettings().deviceId;$('dev').replaceChildren(...d.map(x=>new Option(x.label||'Input',x.deviceId,false,x.deviceId===cur)));$('devwrap').hidden=false;
-say(n<s.mode?'The browser is only getting '+n+' channel(s) from this input, but this pickup setting needs '+s.mode+'. Choose another input or use the normal guitar jack setting.':'Live. Play in E standard.')}
+say('Live. Play in E standard.')}
 catch(e){say('Could not open your audio input: '+e.message+'. Allow microphone access for this page and try again.')}}
 function riff(){const fs=ctx.sampleRate,b=new AudioBuffer({numberOfChannels:6,length:fs*4.8|0,sampleRate:fs}),X=null,q=.15;
 const hit=(t,f,dur,dec)=>f.forEach((fr,i)=>{if(fr===X)return;const f0=440*2**((OPEN[i]+fr-69)/12),o=b.getChannelData(i),a=t*fs|0,n=dur*fs|0;
@@ -72,5 +70,5 @@ $('live').onclick=live;$('dev').onchange=live;$('stop').onclick=()=>{halt();say(
 $('demo').onclick=async()=>{await boot();play(riff(),'Playing a synthetic E-standard riff through the pedal. Switch tunings while it loops.')};
 $('file').onclick=()=>$('pick').click();$('pick').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{await boot();play(await ctx.decodeAudioData(await f.arrayBuffer()),'Playing '+f.name+'. Use a clean, undistorted recording in E standard.')}catch{say('That file could not be read as audio.')}e.target.value=''};
 $('on').onclick=()=>{s.on=!s.on;show()};$('dist').onclick=e=>{e.target.setAttribute('aria-pressed',e.target.getAttribute('aria-pressed')!=='true');node&&amp()};
-$('mode').onchange=e=>{s.mode=+e.target.value;show();if(stream)live()};$('pu').oninput=e=>{s.pickup=+e.target.value;show()};show();
+$('pu').oninput=e=>{s.pickup=+e.target.value;show()};show();
 </script></body></html>

@@ -1,4 +1,6 @@
 #include "../dsp/universal_tuner.h"
+// WebAssembly re-runs global constructors on every exported call, which would wipe the state.
+static_assert(__is_trivially_constructible(ut::UniversalTuner), "the engine must not need a constructor");
 static ut::UniversalTuner pedal;
 static float in[6 * 128], out[128];
 static int channels = 1;

@@ -37,23 +37,29 @@ struct OnsetDetector {
 class SpliceShifter {
 public:
     void init(float rate) {
-        fs = rate; ratio = rho = 1;
+        fs = rate; ratio = 1;
+        dMin = 0.002f * fs;                          // just over the onset detector's own lag
+        dMax = 0.045f * fs;
+        clear();
+    }
+    void clear() {
         for (int i = 0; i < N; i++) buf[i] = 0;
         for (int i = 0; i < ND; i++) dec[i] = 0;
-        w = 0; acc = 0; lp = 0; fadePos = fadeLen = 0; sinceOnset = 1 << 20; hop = 0;
-        dMin = 0.002f * fs;                          // just over the onset detector's own lag
+        w = 0; acc = 0; lp = 0; fadePos = fadeLen = 0; sinceOnset = 1 << 20; hop = 0; rho = 1;
         d = dOld = dMin;
-        dMax = 0.045f * fs;
     }
     void setRatio(float r) { ratio = r > 1.f ? 1.f : r < 0.4f ? 0.4f : r; }
     float delaySamples() const { return d; }
 
-    float process(float x, bool onset) {
+    void feed(float x) {                             // take in audio without playing it
         w = (w + 1) & (N - 1);
         buf[w] = x;
         lp += 0.25f * (x - lp);
         acc += lp;
         if ((w & (D - 1)) == D - 1) { dec[(w / D) & (ND - 1)] = acc / D; acc = 0; }
+    }
+    float process(float x, bool onset) {
+        feed(x);
         if (sinceOnset < (1 << 20)) ++sinceOnset;
 
         const float drift = 1.f - ratio;
